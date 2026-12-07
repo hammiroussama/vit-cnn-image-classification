@@ -31,6 +31,23 @@ The pretrained ViT-Small achieved the highest accuracy, but it is not a fair scr
 
 These are single-seed results. They do not measure run-to-run training uncertainty or establish the best possible performance of either architecture. Full metrics and run provenance are recorded in [the CIFAR-10 results report](docs/CIFAR10_RESULTS.md).
 
+### Evaluation visuals
+
+The learning curves show the optimization behavior of the strongest model. The confusion matrix and failure examples come from its saved evaluation artifacts and provide a more detailed view than aggregate accuracy alone.
+
+![ViT-Small training and validation learning curves](docs/images/vit_small_learning_curves.png)
+
+<p align="center"><em>Learning curves for the fine-tuned ViT-Small.</em></p>
+
+![ViT-Small CIFAR-10 confusion matrix](docs/images/vit_small_confusion_matrix.png)
+
+<p align="center"><em>Confusion matrix for the fine-tuned ViT-Small on CIFAR-10.</em></p>
+
+![Representative ViT-Small classification errors](docs/images/vit_small_failure_examples.png)
+
+<p align="center"><em>Representative errors retained for qualitative failure analysis.</em></p>
+
+
 ## Questions I explored
 
 1. How does a custom ViT compare with ResNet-18 when both are trained from scratch on CIFAR-10?
@@ -142,14 +159,28 @@ Evaluation records accuracy, macro F1, a confusion matrix, and per-example label
 
 ## Local demo
 
-After the three completed server runs are available, export their verified portfolio artifacts and start the Flask application:
+I built a Flask interface that loads the verified checkpoints, applies each model's recorded preprocessing, and displays the ranked CIFAR-10 class scores. Uploaded images are processed in memory.
 
 ```bash
 python export_portfolio.py
 MODEL_REGISTRY=demo_models.trained.json python app.py
 ```
 
-Open `http://127.0.0.1:5000`. The demo supports explicit model selection and processes uploaded images in memory. It is a local research interface, not a production deployment.
+Open `http://127.0.0.1:5000` and select a model before running a prediction.
+
+![Flask demo showing a ViT-Small cat prediction](docs/images/flask_demo_vit_small_cat.png)
+
+<p align="center"><em>The fine-tuned ViT-Small predicts the selected CIFAR-10 cat image with a 92.7% softmax score.</em></p>
+
+As a small interface check, I passed the same airplane and cat examples through all three checkpoints:
+
+| Model | Airplane example | Cat example |
+|---|---:|---:|
+| Modified ResNet-18, from scratch | Airplane — 66.8% | Cat — 82.0% |
+| Custom ViT, from scratch | Airplane — 73.3% | Cat — 50.9% |
+| ViT-Small, pretrained and fine-tuned | Airplane — 85.9% | Cat — 92.7% |
+
+All three models classified both examples correctly. The fine-tuned ViT-Small produced the largest top-class score for each image, while the custom scratch ViT was much less decisive on the cat. These two selected examples demonstrate the interface and model behavior; they are not a substitute for the 10,000-image held-out test results reported above. The displayed values are softmax scores rather than calibrated probabilities.
 
 ## Validation checks
 
@@ -189,7 +220,6 @@ export_portfolio.py      Verified artifact export
 
 - Repeat the main CIFAR-10 experiments across multiple seeds.
 - Complete the Imagenette scratch and transfer-learning comparison.
-- Add confusion matrices and representative failure cases directly to this README.
 - Benchmark preprocessing and batch-one inference latency.
 - Add ONNX export and verify prediction parity with PyTorch.
 
@@ -197,4 +227,3 @@ export_portfolio.py      Verified artifact export
 
 Project and original implementation by [Hammir Oussama](https://github.com/hammiroussama). The project uses [PyTorch](https://pytorch.org/), [torchvision](https://github.com/pytorch/vision), and [timm](https://github.com/huggingface/pytorch-image-models). Dataset sources are [CIFAR-10](https://www.cs.toronto.edu/~kriz/cifar.html) and [Imagenette](https://github.com/fastai/imagenette).
 
-No code redistribution license has been selected yet. The repository's public availability should not be interpreted as permission to reuse the code until a license is added.
