@@ -1,102 +1,200 @@
-# Vision Transformers and CNNs for Image Classification
+# Vision Transformers vs. CNNs for Image Classification
 
-An image classification project by **Hammir Oussama**, comparing a custom Vision Transformer with ResNet-18 and pretrained ViTs on **CIFAR-10** and **Imagenette**. The project includes training, held-out evaluation, saved experiment settings, and a local Flask prediction demo.
+I built this project to compare convolutional networks and Vision Transformers in two practical settings: training a model from scratch and fine-tuning a pretrained model. The goal was not simply to find the highest accuracy, but to understand what each approach gains from architecture, input resolution, and external pretraining.
 
-**Status:** CIFAR-10 experiments completed. Official test accuracy: **93.93% ResNet-18**, **82.08% custom ViT**, and **98.70% pretrained ViT-Small**. See [results and limitations](docs/CIFAR10_RESULTS.md). These are single-seed results; Imagenette experiments are pending.
+On CIFAR-10, my scratch ResNet-18 reached **93.93%** test accuracy, compared with **82.08%** for the custom ViT. Fine-tuning a pretrained ViT-Small produced the strongest result at **98.70%**, although that model benefits from ImageNet pretraining and 224×224 inputs. I therefore report it as a transfer-learning result rather than an architecture-only comparison.
 
-## Research questions
+## What I built
 
-- How do a custom ViT and ResNet-18 compare when both are trained from scratch?
-- How does transfer learning change accuracy and computational requirements?
-- What mistakes remain, and can a checkpoint reproduce its evaluation and prediction preprocessing?
+- A shared PyTorch training pipeline for CNN and ViT experiments.
+- A custom Vision Transformer implemented for 32×32 CIFAR-10 images.
+- Scratch and transfer-learning configurations with saved preprocessing metadata.
+- Stratified train/development splits with an untouched official test set.
+- Strict checkpoint loading for evaluation and inference.
+- Accuracy, macro-F1, confusion-matrix, and per-example prediction outputs.
+- Automated tests for split isolation, preprocessing, metrics, checkpoints, training, and the Flask application.
+- A local web demo for comparing predictions from trained models.
+
+## Results
+
+All three checkpoints were selected using the same stratified 45,000/5,000 training/development split with seed 42, then evaluated once on the official 10,000-image CIFAR-10 test set.
+
+| Model | Training approach | Input size | Test accuracy | Test macro F1 |
+|---|---|---:|---:|---:|
+| Modified ResNet-18 | From scratch | 32×32 | **93.93%** | **0.9393** |
+| Custom ViT | From scratch | 32×32 | **82.08%** | **0.8196** |
+| ViT-Small | ImageNet-pretrained, fine-tuned | 224×224 | **98.70%** | **0.9870** |
+
+The scratch comparison is the cleanest architectural result: under the tested settings, ResNet-18 outperformed the custom ViT by **11.85 percentage points**. This is consistent with the CNN's stronger inductive bias for a relatively small, low-resolution dataset.
+
+The pretrained ViT-Small achieved the highest accuracy, but it is not a fair scratch architecture comparison. It uses external ImageNet pretraining, a larger input resolution, and a different model scale. Its result demonstrates the practical value of transfer learning.
+
+These are single-seed results. They do not measure run-to-run training uncertainty or establish the best possible performance of either architecture. Full metrics and run provenance are recorded in [the CIFAR-10 results report](docs/CIFAR10_RESULTS.md).
+
+## Questions I explored
+
+1. How does a custom ViT compare with ResNet-18 when both are trained from scratch on CIFAR-10?
+2. How much does a pretrained ViT gain from transfer learning and higher-resolution inputs?
+3. Which class pairs remain difficult for each model?
+4. Can the saved checkpoint reproduce the exact preprocessing used during evaluation and prediction?
 
 ## Experiment design
 
 | Track | Models | CIFAR-10 input | Imagenette input |
 |---|---|---:|---:|
-| Scratch | Modified ResNet-18, custom ViT | 32 × 32 | 224 × 224 |
-| Transfer | ResNet-18, ViT-Small, optional ViT-Base | 224 × 224 | 224 × 224 |
+| Scratch | Modified ResNet-18, custom ViT | 32×32 | 224×224 |
+| Transfer | ResNet-18, ViT-Small, optional ViT-Base | 224×224 | 224×224 |
 
-Transfer learning uses resized CIFAR-10 images to preserve the pretrained input layers. Report the input-size and pretraining differences; this is not an architecture-only comparison. The custom ViT is adapted from the author's supplied implementation, with explicit dimensions and non-overlapping patches. Timm supplies pretrained ViTs; torchvision supplies ResNet-18.
+The training set is split into 45,000 training and 5,000 development images using stratified sampling and a fixed seed. Model selection uses development accuracy. `evaluate.py` is the only path that loads the official CIFAR-10 test set.
 
-**Dataset protocol:** stratified 90/10 training/development splits use a fixed seed. CIFAR-10's official test set and Imagenette's official validation set are loaded only by `evaluate.py`. Choose configurations on development results, freeze them, then run final evaluation. Earlier CIFAR runs selected checkpoints on the test set, so those scores are development evidence rather than independent test results. Imagenette is a ten-class ImageNet subset, not full ImageNet. Pretrained models may have seen these ImageNet classes during pretraining; report that overlap.
+Each run saves its configuration, split indices, preprocessing definition, environment, training history, learning curves, and best/latest checkpoints. Checkpoints also store the ordered class labels and architecture metadata required for strict evaluation and inference.
 
-## Setup
+The Imagenette pipeline and configurations are included, but the reported portfolio results currently cover CIFAR-10 only.
 
-Use Python 3.11 in a fresh environment. This compatibility baseline matches the author's installed PyTorch/timm versions; it is not a claim that these are the latest releases.
+## What I learned
+
+- **Data scale matters for Transformers.** My custom ViT did not match ResNet-18 when both were trained from scratch on CIFAR-10.
+- **Transfer learning changes the comparison.** The pretrained ViT-Small was clearly strongest, but its gain cannot be attributed to architecture alone.
+- **Evaluation protocol matters as much as model code.** Separating development selection from the official test set made the final numbers easier to defend.
+- **Inference must reuse training metadata.** Strict checkpoint loading prevented silent architecture and normalization mismatches that could otherwise produce plausible but invalid predictions.
+- **Softmax scores are not calibrated confidence.** The demo presents model scores as prediction scores and does not treat them as guaranteed probabilities.
+
+## Installation
+
+The recorded experiments used Python 3.11, PyTorch 2.5.1, and torchvision 0.20.1. Create a fresh environment:
 
 ```bash
+git clone https://github.com/hammiroussama/vit-cnn-image-classification.git
+cd vit-cnn-image-classification
+
 python -m venv .venv
-# Linux university server
-source .venv/bin/activate
-# Windows PowerShell instead: .venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 ```
 
-Install a matching PyTorch and torchvision pair appropriate to the server driver. For example, for a compatible CUDA 12.1 setup:
+Activate it on Linux or macOS:
 
 ```bash
-python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu121
+source .venv/bin/activate
+```
+
+On Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Install the PyTorch build compatible with your system. For the recorded CUDA 12.1 environment:
+
+```bash
+python -m pip install --upgrade pip
+python -m pip install \
+  torch==2.5.1 torchvision==0.20.1 \
+  --index-url https://download.pytorch.org/whl/cu121
 python -m pip install -r requirements.txt
 ```
 
-For CPU checks use `https://download.pytorch.org/whl/cpu` instead. Check the [official PyTorch version instructions](https://pytorch.org/get-started/previous-versions/) and the university's environment guidance before choosing CUDA wheels. No credentials, datasets, checkpoints or personal environment folders belong in Git.
+For CPU-only checks, use PyTorch's CPU wheel index instead. Datasets, checkpoints, credentials, and local environments are excluded from Git.
 
 ## Data
 
-For CIFAR-10, use an existing root containing `cifar-10-batches-py`, or pass `--download` to training. For Imagenette, obtain the dataset from [fastai's official repository](https://github.com/fastai/imagenette) and supply the directory containing `train/` and `val/`, with canonical class subfolders. Data is not redistributed here.
+### CIFAR-10
 
-## Train
+Pass `--download` during training or point `--data-root` to a directory containing `cifar-10-batches-py`.
 
-Run all commands from the repository root. Configurations are starting points, not tuned claims. Use the same split seed across model comparisons; choose batch size based on GPU memory.
+### Imagenette
 
-```bash
-python train.py --config configs/cifar10_cnn_scratch.json --data-root /path/to/cifar-data --output runs/cifar-resnet --device cuda
-python train.py --config configs/cifar10_vit.json --data-root /path/to/cifar-data --output runs/cifar-vit --device cuda
-python train.py --config configs/imagenette_cnn_scratch.json --data-root /path/to/imagenette2 --output runs/imagenette-resnet --device cuda
-```
+Download Imagenette from the [official fastai repository](https://github.com/fastai/imagenette) and provide the directory containing the canonical `train/` and `val/` class folders. The dataset is not redistributed here.
 
-Each run saves `config.json`, `split.json`, `preprocessing.json`, `environment.json`, `history.json`, learning curves, `best.pt` and `last.pt`. Existing run directories cannot be overwritten. Validation selects the best model; test evaluation is separate. Loss uses sample-weighted averaging, and gradient accumulation flushes its final partial window. MixUp/CutMix applies smoothing once; mixing drops incomplete training batches and does not report misleading hard-label training accuracy. An epoch-level warmup/cosine schedule preserves the transfer head/backbone learning-rate ratio.
+## Training
 
-Checkpoint files include optimizer, scheduler and scaler state for inspection and future recovery tooling. There is **no resume command yet**; starting training creates a new run. Seeds and split files help reproducibility, but bitwise agreement across hardware is not guaranteed.
-
-## Final evaluation and prediction
+Run commands from the repository root. The configurations are documented experiment settings rather than claims of exhaustive hyperparameter optimization.
 
 ```bash
-python evaluate.py --checkpoint runs/cifar-resnet/best.pt --data-root /path/to/cifar-data --output runs/cifar-resnet/test.json --device cuda
-python predict.py --checkpoint runs/cifar-resnet/best.pt --image /path/to/image.jpg
+python train.py \
+  --config configs/cifar10_cnn_scratch.json \
+  --data-root /path/to/cifar-data \
+  --output runs/cifar-resnet \
+  --device cuda
+
+python train.py \
+  --config configs/cifar10_vit.json \
+  --data-root /path/to/cifar-data \
+  --output runs/cifar-vit \
+  --device cuda
 ```
 
-Evaluation records accuracy in percent, macro F1 in [0, 1], a confusion matrix and per-example labels/predictions. The checkpoint stores the architecture, ordered class labels and preprocessing. Inference loads weights strictly and never downloads a replacement pretrained model. Legacy checkpoints are explicitly rejected until migrated and verified; the old loader's silent weight filtering is not retained.
+Existing run directories cannot be overwritten. Validation selects the best checkpoint, while test evaluation remains a separate command.
 
-## Web demo
+## Evaluation and prediction
+
+```bash
+python evaluate.py \
+  --checkpoint runs/cifar-resnet/best.pt \
+  --data-root /path/to/cifar-data \
+  --output runs/cifar-resnet/test.json \
+  --device cuda
+
+python predict.py \
+  --checkpoint runs/cifar-resnet/best.pt \
+  --image /path/to/image.jpg
+```
+
+Evaluation records accuracy, macro F1, a confusion matrix, and per-example labels and predictions. Inference loads the stored architecture and preprocessing metadata strictly and never downloads replacement weights.
+
+## Local demo
+
+After the three completed server runs are available, export their verified portfolio artifacts and start the Flask application:
 
 ```bash
 python export_portfolio.py
-# Requires the three completed server runs listed in docs/CIFAR10_RESULTS.md.
 MODEL_REGISTRY=demo_models.trained.json python app.py
 ```
 
-Open `http://127.0.0.1:5000`. Add entries to the registry for the models you want to compare, and run predictions with the same image. Without a registry the demo displays a clear empty state. Images are decoded in memory, not saved to disk. The app binds to localhost with debug mode off; it is a local research demo, not a production hosting setup. Softmax scores are not calibrated confidence.
+Open `http://127.0.0.1:5000`. The demo supports explicit model selection and processes uploaded images in memory. It is a local research interface, not a production deployment.
 
-## Checks
+## Validation checks
+
+Run the automated tests:
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-Offline tests cover split isolation, partial accumulation, class metrics, checkpoint strictness, prediction preprocessing, an end-to-end tiny training run, and Flask success/error paths. Synthetic checks are not benchmark results. Read [validation notes](docs/VALIDATION.md) for what was actually run.
+The tests cover split isolation, partial gradient accumulation, metrics, checkpoint strictness, inference preprocessing, a small end-to-end training run, and Flask success/error paths. See [validation notes](docs/VALIDATION.md) for the checks completed in the recorded environment.
 
-## Portfolio milestones
+## Repository structure
 
-1. Run short server smoke tests and record hardware and package versions.
-2. Train scratch baselines, then transfer baselines. Keep ViT-Base optional.
-3. Freeze configurations and evaluate held-out splits; repeat main experiments with additional seeds if feasible.
-4. Add measured tables, confusion-matrix figures, failure examples and a real demo screenshot.
-5. Add ONNX export and latency comparisons after correctness is established. These are planned, not implemented in this version.
+```text
+configs/                 Scratch and transfer-learning experiment settings
+models/                  Custom ViT and model factory
+docs/                    Results, validation notes, and review history
+tests/                   Pipeline and validation-analysis tests
+static/, templates/      Local Flask demo
+train.py                 Training entry point
+evaluate.py              Held-out evaluation
+predict.py               Single-image prediction
+analyze_validation.py    Error and confusion analysis
+export_portfolio.py      Verified artifact export
+```
+
+## Current scope and limitations
+
+- The reported models were each trained once with seed 42; repeated-seed uncertainty has not been measured.
+- CIFAR-10 is a small benchmark and does not represent real-world distribution shifts.
+- The pretrained ViT result is not directly comparable with the scratch models because pretraining, input size, and model scale differ.
+- Imagenette configurations are present, but final Imagenette results are not reported yet.
+- The demo accepts arbitrary uploads, while benchmark performance applies only to the ten CIFAR-10 classes.
+- The project does not currently provide training resume, ONNX export, calibrated probabilities, or production serving.
+
+## Next steps
+
+- Repeat the main CIFAR-10 experiments across multiple seeds.
+- Complete the Imagenette scratch and transfer-learning comparison.
+- Add confusion matrices and representative failure cases directly to this README.
+- Benchmark preprocessing and batch-one inference latency.
+- Add ONNX export and verify prediction parity with PyTorch.
 
 ## Attribution
 
-Project and original thesis implementation: [Hammir Oussama](https://github.com/hammiroussama). Libraries and model implementations: [PyTorch](https://pytorch.org/), [torchvision](https://github.com/pytorch/vision), [timm](https://github.com/huggingface/pytorch-image-models). Dataset sources: [CIFAR-10](https://www.cs.toronto.edu/~kriz/cifar.html) and [Imagenette](https://github.com/fastai/imagenette). Respect the applicable dataset and pretrained-weight terms. A redistribution license for the author's code has not yet been selected.
+Project and original implementation by [Hammir Oussama](https://github.com/hammiroussama). The project uses [PyTorch](https://pytorch.org/), [torchvision](https://github.com/pytorch/vision), and [timm](https://github.com/huggingface/pytorch-image-models). Dataset sources are [CIFAR-10](https://www.cs.toronto.edu/~kriz/cifar.html) and [Imagenette](https://github.com/fastai/imagenette).
 
-
+No code redistribution license has been selected yet. The repository's public availability should not be interpreted as permission to reuse the code until a license is added.
